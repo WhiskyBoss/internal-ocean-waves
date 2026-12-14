@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>海洋內波與內潮 Internal Ocean Waves</title>
+<style>
+:root{--bg:#06141d;--panel:#0b2233;--panel2:#0e2c42;--ink:#e9f5fb;--mut:#9dbfd2;--acc:#ffd166;--acc2:#5eead4;--bad:#ff8fa3;--line:#21465e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:radial-gradient(1000px 520px at 15% -10%,#14506e,var(--bg));color:var(--ink);line-height:1.55}
+header{padding:28px 18px 10px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px)}h1 span{color:var(--acc);font-size:.55em;display:block;font-weight:600}
+.sub{color:var(--mut);max-width:860px}.wrap{max-width:1180px;margin:auto;padding:14px 18px 30px;display:grid;gap:16px}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:16px}@media(max-width:840px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{margin:0 0 10px;font-size:18px}.card h3{margin:14px 0 6px;font-size:15px;color:var(--acc2)}
+label{display:block;font-size:14px;margin:12px 0 2px}label b{float:right;color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}select{width:100%;padding:8px;border-radius:8px;background:#071a29;color:var(--ink);border:1px solid var(--line)}
+button{background:#17405e;color:var(--ink);border:1px solid #2e658a;border-radius:10px;padding:9px 12px;cursor:pointer;font-size:14px}button:hover{background:#1f527a}button.primary{background:var(--acc);color:#2a1c00;border-color:var(--acc);font-weight:700}button.active{background:var(--acc2);color:#04231e;border-color:var(--acc2);font-weight:700}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}canvas{width:100%;height:auto;display:block;background:#071a29;border:1px solid var(--line);border-radius:12px;touch-action:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.kpi{background:#071a29;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi small{color:var(--mut);display:block}.kpi strong{font-size:19px;font-variant-numeric:tabular-nums}
+.note{color:var(--mut);font-size:13px}.eq{font-family:ui-monospace,Menlo,monospace;background:#071a29;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;overflow-x:auto;white-space:pre}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc);font-size:12px}
+#status{font-weight:700}.ok{color:var(--acc2)}.warn{color:var(--bad)}
+.legend span{display:inline-block;margin-right:14px;font-size:13px}.sw{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
+footer{max-width:1180px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>海洋內波與內潮<span>Internal Ocean Waves &amp; Internal Tides</span></h1>
+<p class="sub">分層海水裡，波不是往四面八方散，而是沿著由頻率 ω、科氏參數 f 與浮力頻率 N(z) 決定的「特徵線」成束傳播。潮流推過海脊時輻射出內潮波束；波束打到坡度剛好的海底會臨界反射、聚焦、破碎混合。自己畫一座海山，看波束怎麼走。<span class="tag">示意剖面</span> <span class="tag">教學模型</span></p>
+</header>
+<div class="wrap">
+<div class="grid">
+<section class="card" aria-label="控制">
+<h2>🎛️ 波與分層參數</h2>
+<label>緯度（決定 f）<b id="latVal">30°</b></label>
+<input id="lat" type="range" min="-60" max="60" step="1" value="30">
+<label>波週期（小時；M2 內潮 ≈ 12.42）<b id="perVal">12.42 h</b></label>
+<input id="period" type="range" min="1" max="30" step="0.01" value="12.42">
+<label>表層浮力頻率 N₀（×10⁻³ rad/s）<b id="n0Val">8.0</b></label>
+<input id="n0" type="range" min="2" max="20" step="0.1" value="8">
+<label>深層浮力頻率 N深（×10⁻³ rad/s）<b id="ndVal">1.0</b></label>
+<input id="ndeep" type="range" min="0.3" max="4" step="0.1" value="1">
+<label>水平波長 λx（km）<b id="lamVal">30 km</b></label>
+<input id="lambda" type="range" min="2" max="120" step="1" value="30">
+<h3>地形（示意）</h3>
+<select id="topoPreset">
+<option value="ridge">海脊 Ridge</option>
+<option value="seamount">海山 Seamount</option>
+<option value="slope">大陸坡 Continental slope</option>
+<option value="canyon">海底峽谷 Canyon</option>
+<option value="flat">平坦海底 Flat</option>
+</select>
+<div class="btns">
+<button id="drawBtn">✏️ 自己畫地形</button>
+<button id="sourceBtn">📍 點選波源位置</button>
+</div>
+<p class="note" id="modeNote">目前模式：瀏覽。按「自己畫地形」後在剖面圖上拖曳即可改海底形狀；按「點選波源」後點圖設定波束出發點（預設在地形最高點）。</p>
+<label>波束反射次數上限<b id="refVal">14</b></label>
+<input id="refs" type="range" min="2" max="40" step="1" value="14">
+<div class="btns"><button id="resetBtn" class="primary">↺ 重置預設</button></div>
+<p id="status" class="ok">波可傳播：f &lt; ω &lt; N</p>
+</section>
+<section class="card" aria-label="剖面">
+<h2>🌊 垂直剖面：特徵線波束射線追蹤（水平 120 km × 深 4000 m，垂直誇大）</h2>
+<canvas id="seaCanvas" width="1100" height="560"></canvas>
+<p class="legend">
+<span><i class="sw" style="background:#ffd166"></i>波束射線（能量傳播）</span>
+<span><i class="sw" style="background:#ff8fa3"></i>臨界反射點</span>
+<span><i class="sw" style="background:#5eead4"></i>次臨界反射</span>
+<span><i class="sw" style="background:#c792ff"></i>超臨界反射</span>
+</p>
+<div class="kpis">
+<div class="kpi"><small>ω（rad/s）</small><strong id="kOmega">—</strong></div>
+<div class="kpi"><small>f（rad/s）</small><strong id="kF">—</strong></div>
+<div class="kpi"><small>海底處特徵斜率 s</small><strong id="kSlope">—</strong></div>
+<div class="kpi"><small>特徵角 θ（對水平）</small><strong id="kAngle">—</strong></div>
+<div class="kpi"><small>垂直波長 λz（海底處）</small><strong id="kLamZ">—</strong></div>
+<div class="kpi"><small>反射統計 臨界/次/超</small><strong id="kRefs">—</strong></div>
+<div class="kpi"><small>波束聚焦因子（&lt;1 聚焦）</small><strong id="kFocus">—</strong></div>
+</div>
+</section>
+</div>
+
+<div class="grid">
+<section class="card">
+<h2>📉 浮力頻率剖面 N(z)（示意剖面）</h2>
+<canvas id="nCanvas" width="560" height="420"></canvas>
+<p class="note">N(d) = N深 + (N₀ − N深)·exp(−d/350 m)：躍溫層附近 N 大、深海 N 小的示意形狀，非任何海域實測剖面。N 越小，特徵斜率 s 越陡——所以波束進入深海會「站起來」，回到躍溫層又躺平，射線因此彎曲。</p>
+</section>
+<section class="card">
+<h2>📐 色散關係與特徵斜率</h2>
+<div class="eq">ω² = (N²k² + f²m²) / (k² + m²)     色散關係
+s = |dz/dx| = √[(ω² − f²)/(N² − ω²)]  特徵斜率
+傳播條件： f &lt; ω &lt; N
+臨界反射： 地形坡度 γ = |dz海底/dx| ≈ s</div>
+<p class="note">射線以步進積分追蹤：每步依當地 N(z) 更新斜率 s(z)，碰到海面或海底時垂直分量反號（鏡面反射近似）。反射點依 γ/s 分類：0.8–1.25 為臨界（粉紅），&lt;0.8 次臨界，&gt;1.25 超臨界。臨界坡面是內潮能量聚焦、剪切不穩定與混合的熱點。</p>
+<h3>試試看</h3>
+<ul class="note" style="font-size:14px;color:var(--ink)">
+<li>把緯度拉到 ±60° 以上（週期 12.42 h）：|f| 超過 ω，M2 內潮變成衰減波——這正是「臨界緯度」≈ 74.5° 以外 M2 內潮無法自由傳播的原因（本頁緯度上限 60°，可改短週期比較）。</li>
+<li>縮短週期（ω 變大）：特徵角變陡；拉長到接近慣性週期：波束幾乎水平。</li>
+<li>畫一面陡坡正對波束，看反射點變成超臨界（紫）；微調坡度到與波束平行，出現臨界反射（粉紅）與沿坡聚焦。</li>
+<li>降低 N深：深海波束更陡、反射間距縮短。</li>
+</ul>
+<p class="note">⚠️ 教學／示意模型：二維、線性、無背景流與渦旋、N(z) 與地形皆為示意、反射為鏡面近似，未含波束寬度、非線性破碎與三維效應。不可用於航行或工程判斷。</p>
+</section>
+</div>
+</div>
+<footer>
+<p><strong>免責聲明：</strong>本網站為非營利教育用途之教學模型，N(z) 剖面、地形與波束皆為示意，不代表任何海域的實測資料或預報，亦不構成航行、工程或科學決策建議。</p>
+</footer>
+<script>
+(function(){
+"use strict";
+var OMEGA_EARTH=7.2921159e-5; // rad/s
+var DOMAIN={xMax:120000,depthMax:4000}; // m
+var NCOL=121;
+var state={lat:30,periodH:12.42,N0:8e-3,Ndeep:1e-3,lambdaKm:30,refs:14,
+  preset:"ridge",mode:"view",source:null,topo:null,rays:[],stats:null};
+
+function coriolis(latDeg){return 2*OMEGA_EARTH*Math.sin(latDeg*Math.PI/180);}
+function omegaFromPeriod(periodH){return 2*Math.PI/(periodH*3600);}
+function buoyancyN(depth,params){
+  params=params||state;
+  var N0=params.N0,Nd=params.Ndeep;
+  return Nd+(N0-Nd)*Math.exp(-Math.max(0,depth)/350);
+}
+// characteristic slope |dz/dx|; NaN when evanescent (omega outside (f,N))
+function charSlope(N,omega,f){
+  var num=omega*omega-f*f, den=N*N-omega*omega;
+  if(num<=0||den<=0)return NaN;
+  return Math.sqrt(num/den);
+}
+function charAngleDeg(N,omega,f){var s=charSlope(N,omega,f);return isNaN(s)?NaN:Math.atan(s)*180/Math.PI;}
+// vertical wavenumber m from horizontal wavenumber k via dispersion
+function verticalWavenumber(k,N,omega,f){
+  var s=charSlope(N,omega,f);
+  if(isNaN(s))return NaN;
+  return k/s; // |m/k| = 1/s  (phase lines slope opposite)
+}
+function dispersionOmega(k,m,N,f){
+  return Math.sqrt((N*N*k*k+f*f*m*m)/(k*k+m*m));
+}
+function criticality(gamma,s){
+  if(!(s>0)||isNaN(s))return {ratio:NaN,cls:"none"};
+  var r=Math.abs(gamma)/s;
+  var cls=r<0.8?"subcritical":(r<=1.25?"critical":"supercritical");
+  return {ratio:r,cls:cls};
+}
+function makeTopography(preset){
+  var topo=[];
+  for(var i=0;i<NCOL;i++){
+    var x=DOMAIN.xMax*i/(NCOL-1), d;
+    var u=x/DOMAIN.xMax;
+    if(preset==="ridge") d=3800-2600*Math.exp(-Math.pow((u-0.5)/0.10,2));
+    else if(preset==="seamount") d=3900-3000*Math.exp(-Math.pow((u-0.45)/0.07,2))-900*Math.exp(-Math.pow((u-0.75)/0.05,2));
+    else if(preset==="slope") d=600+3200/(1+Math.exp(-(u-0.45)/0.06));
+    else if(preset==="canyon") d=1800+1900*Math.exp(-Math.pow((u-0.55)/0.045,2))+700*u;
+    else d=3500;
+    topo.push(Math.max(150,Math.min(3950,d)));
+  }
+  return topo;
+}
+function bottomDepth(x,topo){
+  topo=topo||state.topo;
+  var pos=Math.max(0,Math.min(NCOL-1,x/DOMAIN.xMax*(NCOL-1)));
+  var i=Math.floor(pos),fr=pos-i;
+  if(i>=NCOL-1)return topo[NCOL-1];
+  return topo[i]*(1-fr)+topo[i+1]*fr;
+}
+function bottomSlope(x,topo){
+  var dx=500;
+  return (bottomDepth(Math.min(DOMAIN.xMax,x+dx),topo)-bottomDepth(Math.max(0,x-dx),topo))/
+         (Math.min(DOMAIN.xMax,x+dx)-Math.max(0,x-dx));
+}
+function defaultSource(topo){
+  var best=0;
+  for(var i=1;i<NCOL;i++)if(topo[i]<topo[best])best=i;
+  return {x:DOMAIN.xMax*best/(NCOL-1),depth:Math.max(60,topo[best]-120)};
+}
+// Trace one ray. dirX=+1/-1, dirZ=+1 (down) / -1 (up). Step in x.
+function traceRay(opts){
+  opts=opts||{};
+  var topo=opts.topo||state.topo;
+  var omega=opts.omega!=null?opts.omega:omegaFromPeriod(state.periodH);
+  var f=opts.f!=null?opts.f:coriolis(state.lat);
+  var params={N0:opts.N0!=null?opts.N0:state.N0,Ndeep:opts.Ndeep!=null?opts.Ndeep:state.Ndeep};
+  var maxRefs=opts.maxRefs!=null?opts.maxRefs:state.refs;
+  var x=opts.x,depth=opts.depth,dirX=opts.dirX||1,dirZ=opts.dirZ||1;
+  var dxStep=(opts.dx||400)*dirX;
+  var points=[{x:x,depth:depth}],reflections=[],refs=0,evanescent=false;
+  for(var step=0;step<4000;step++){
+    var N=buoyancyN(depth,params);
+    var s=charSlope(N,omega,f);
+    if(isNaN(s)){evanescent=true;break;}
+    var nx=x+dxStep;
+    var nd=depth+dirZ*s*Math.abs(dxStep);
+    // surface reflection
+    if(nd<=0){nd=-nd;dirZ=1;refs++;reflections.push({x:nx,depth:0,type:"surface",cls:"surface",ratio:0});}
+    var bd=bottomDepth(nx,topo);
+    if(nd>=bd){
+      nd=2*bd-nd;dirZ=-1;refs++;
+      var gamma=Math.abs(bottomSlope(nx,topo));
+      var crit=criticality(gamma,charSlope(buoyancyN(bd,params),omega,f));
+      reflections.push({x:nx,depth:bd,type:"bottom",cls:crit.cls,ratio:crit.ratio,gamma:gamma});
+      if(nd<0)nd=bd-10;
+    }
+    x=nx;depth=Math.max(0,Math.min(DOMAIN.depthMax,nd));
+    points.push({x:x,depth:depth});
+    if(x<=0||x>=DOMAIN.xMax)break;
+    if(refs>maxRefs)break;
+  }
+  return {points:points,reflections:reflections,evanescent:evanescent,
+          endX:x,endDepth:depth,dirX:dirX};
+}
+function traceBeams(opts){
+  opts=opts||{};
+  var topo=opts.topo||state.topo;
+  var src=opts.source||state.source||defaultSource(topo);
+  var rays=[];
+  [[1,-1],[1,1],[-1,-1],[-1,1]].forEach(function(d){
+    rays.push(traceRay({x:src.x,depth:src.depth,dirX:d[0],dirZ:d[1],topo:topo,
+      omega:opts.omega,f:opts.f,N0:opts.N0,Ndeep:opts.Ndeep,maxRefs:opts.maxRefs}));
+  });
+  var stats={critical:0,subcritical:0,supercritical:0,surface:0,total:0};
+  rays.forEach(function(r){r.reflections.forEach(function(re){
+    stats.total++;
+    if(re.type==="surface")stats.surface++;
+    else if(stats[re.cls]!=null)stats[re.cls]++;
+  });});
+  return {source:src,rays:rays,stats:stats};
+}
+// Beam focusing: launch a small fan of parallel rays offset vertically,
+// measure separation change after tracing (ratio <1 = focused).
+function focusingFactor(opts){
+  opts=opts||{};
+  var topo=opts.topo||state.topo;
+  var src=opts.source||state.source||defaultSource(topo);
+  var off=opts.offset||150;
+  var a=traceRay({x:src.x,depth:src.depth,dirX:1,dirZ:-1,topo:topo,omega:opts.omega,f:opts.f,N0:opts.N0,Ndeep:opts.Ndeep,maxRefs:3});
+  var b=traceRay({x:src.x,depth:src.depth+off,dirX:1,dirZ:-1,topo:topo,omega:opts.omega,f:opts.f,N0:opts.N0,Ndeep:opts.Ndeep,maxRefs:3});
+  var n=Math.min(a.points.length,b.points.length);
+  if(n<2)return {factor:NaN,initial:off,final:NaN};
+  var pa=a.points[n-1],pb=b.points[n-1];
+  var sep=Math.abs(pb.depth-pa.depth);
+  return {factor:sep/off,initial:off,final:sep,points:n};
+}
+
+/* ---------- UI ---------- */
+function $(id){return document.getElementById(id);}
+function ctxOf(id){var c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+var els={};
+["lat","period","n0","ndeep","lambda","refs","latVal","perVal","n0Val","ndVal","lamVal","refVal",
+ "topoPreset","drawBtn","sourceBtn","resetBtn","modeNote","status","kOmega","kF","kSlope","kAngle","kLamZ","kRefs","kFocus"]
+ .forEach(function(id){els[id]=$(id);});
+
+function recompute(){
+  var res=traceBeams({});
+  state.rays=res.rays;state.stats=res.stats;
+  if(!state.source)state.source=res.source;
+  return res;
+}
+function drawSea(){
+  var c=$("seaCanvas"),g=ctxOf("seaCanvas");if(!g)return;
+  var W=c.width,H=c.height,padL=56,padB=34,padT=16,padR=14;
+  g.clearRect(0,0,W,H);
+  function px(x){return padL+(W-padL-padR)*x/DOMAIN.xMax;}
+  function py(d){return padT+(H-padT-padB)*d/DOMAIN.depthMax;}
+  // water gradient by N
+  for(var i=0;i<40;i++){
+    var d0=DOMAIN.depthMax*i/40,N=buoyancyN(d0,state);
+    var a=Math.min(0.85,N/0.012);
+    g.fillStyle="rgba(30,110,160,"+(0.12+0.55*a)+")";
+    g.fillRect(padL,py(d0),W-padL-padR,(H-padT-padB)/40+1);
+  }
+  // axes labels
+  g.fillStyle="#9dbfd2";g.font="12px system-ui";g.textAlign="center";
+  for(var km=0;km<=120;km+=20)g.fillText(km+" km",px(km*1000),H-10);
+  g.textAlign="right";
+  for(var dd=0;dd<=4000;dd+=1000)g.fillText(dd+" m",padL-6,py(dd)+4);
+  // topography
+  g.beginPath();g.moveTo(px(0),py(state.topo[0]));
+  for(var j=1;j<NCOL;j++)g.lineTo(px(DOMAIN.xMax*j/(NCOL-1)),py(state.topo[j]));
+  g.lineTo(px(DOMAIN.xMax),H-padB);g.lineTo(px(0),H-padB);g.closePath();
+  g.fillStyle="#5b4632";g.fill();g.strokeStyle="#c9a06c";g.lineWidth=2;g.stroke();g.lineWidth=1;
+  // rays
+  state.rays.forEach(function(ray){
+    if(ray.points.length<2)return;
+    g.strokeStyle="rgba(255,209,102,.92)";g.lineWidth=2.2;g.beginPath();
+    ray.points.forEach(function(p,i){var X=px(p.x),Y=py(p.depth);if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+    g.stroke();g.lineWidth=1;
+    ray.reflections.forEach(function(re){
+      if(re.type!=="bottom")return;
+      g.fillStyle=re.cls==="critical"?"#ff8fa3":(re.cls==="supercritical"?"#c792ff":"#5eead4");
+      g.beginPath();g.arc(px(re.x),py(re.depth),re.cls==="critical"?7:5,0,7);g.fill();
+      g.strokeStyle="#fff";g.stroke();
+    });
+  });
+  // source
+  var src=state.source||defaultSource(state.topo);
+  g.fillStyle="#fff";g.beginPath();g.arc(px(src.x),py(src.depth),6,0,7);g.fill();
+  g.strokeStyle="#ffd166";g.lineWidth=2;g.stroke();g.lineWidth=1;
+  g.fillStyle="#fff";g.font="13px system-ui";g.textAlign="left";
+  g.fillText("波源（示意）",px(src.x)+10,py(src.depth)-8);
+}
+function drawN(){
+  var c=$("nCanvas"),g=ctxOf("nCanvas");if(!g)return;
+  var W=c.width,H=c.height,pad=52;g.clearRect(0,0,W,H);
+  g.strokeStyle="#2e658a";g.beginPath();g.moveTo(pad,12);g.lineTo(pad,H-pad);g.lineTo(W-12,H-pad);g.stroke();
+  g.fillStyle="#9dbfd2";g.font="12px system-ui";g.textAlign="center";
+  g.fillText("N（×10⁻³ rad/s）示意剖面",W/2,H-8);
+  g.save();g.translate(15,H/2);g.rotate(-Math.PI/2);g.fillText("深度 m",0,0);g.restore();
+  var omega=omegaFromPeriod(state.periodH),f=Math.abs(coriolis(state.lat));
+  function px(N){return pad+(W-pad-18)*(N/0.02);}
+  function py(d){return 12+(H-pad-24)*d/DOMAIN.depthMax;}
+  // omega and f lines
+  [["ω",omega,"#ffd166"],["|f|",f,"#ff8fa3"]].forEach(function(L){
+    g.strokeStyle=L[2];g.setLineDash([5,4]);g.beginPath();g.moveTo(px(L[1]),12);g.lineTo(px(L[1]),H-pad);g.stroke();g.setLineDash([]);
+    g.fillStyle=L[2];g.textAlign="left";g.fillText(L[0],px(L[1])+4,24);
+  });
+  g.strokeStyle="#5eead4";g.lineWidth=2.5;g.beginPath();
+  for(var i=0;i<=100;i++){var d=DOMAIN.depthMax*i/100,N=buoyancyN(d,state);
+    var X=px(N),Y=py(d);if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);}
+  g.stroke();g.lineWidth=1;
+  g.fillStyle="#9dbfd2";g.textAlign="right";
+  for(var dd=0;dd<=4000;dd+=1000)g.fillText(dd,pad-6,py(dd)+4);
+}
+function refresh(){
+  recompute();
+  var omega=omegaFromPeriod(state.periodH),f=coriolis(state.lat);
+  var src=state.source||defaultSource(state.topo);
+  var bd=bottomDepth(src.x,state.topo);
+  var Nb=buoyancyN(bd,state),s=charSlope(Nb,omega,f);
+  els.latVal.textContent=state.lat+"°";
+  els.perVal.textContent=state.periodH.toFixed(2)+" h";
+  els.n0Val.textContent=(state.N0*1000).toFixed(1);
+  els.ndVal.textContent=(state.Ndeep*1000).toFixed(1);
+  els.lamVal.textContent=state.lambdaKm+" km";
+  els.refVal.textContent=state.refs;
+  els.kOmega.textContent=omega.toExponential(2);
+  els.kF.textContent=f.toExponential(2);
+  els.kSlope.textContent=isNaN(s)?"—（衰減）":s.toFixed(3);
+  els.kAngle.textContent=isNaN(s)?"—":charAngleDeg(Nb,omega,f).toFixed(2)+"°";
+  var k=2*Math.PI/(state.lambdaKm*1000),m=verticalWavenumber(k,Nb,omega,f);
+  els.kLamZ.textContent=isNaN(m)?"—":Math.round(2*Math.PI/m)+" m";
+  var st=state.stats;
+  els.kRefs.textContent=st.critical+" / "+st.subcritical+" / "+st.supercritical;
+  var foc=focusingFactor({});
+  els.kFocus.textContent=isNaN(foc.factor)?"—":foc.factor.toFixed(2);
+  var status=els.status;
+  if(Math.abs(f)>=omega){status.textContent="⚠️ |f| ≥ ω：此緯度下該頻率為衰減波，無法自由傳播（臨界緯度之外）";status.className="warn";}
+  else if(omega>=state.Ndeep){status.textContent="⚠️ ω ≥ N深：深層 N 太小，波束在深海衰減／轉折";status.className="warn";}
+  else{status.textContent="波可傳播：f < ω < N（示意剖面）";status.className="ok";}
+  drawSea();drawN();
+}
+function setMode(mode){
+  state.mode=mode;
+  els.drawBtn.className=mode==="draw"?"active":"";
+  els.sourceBtn.className=mode==="source"?"active":"";
+  els.modeNote.textContent=mode==="draw"?"✏️ 繪圖模式：在剖面圖上拖曳改海底形狀。":
+    mode==="source"?"📍 波源模式：點剖面圖任一處設定波源。":
+    "目前模式：瀏覽。按「自己畫地形」後在剖面圖上拖曳即可改海底形狀；按「點選波源」後點圖設定波束出發點。";
+}
+function canvasPos(evt){
+  var c=$("seaCanvas"),r=c.getBoundingClientRect?c.getBoundingClientRect():{left:0,top:0,width:c.width,height:c.height};
+  var cx=(evt.touches&&evt.touches[0]?evt.touches[0].clientX:evt.clientX);
+  var cy=(evt.touches&&evt.touches[0]?evt.touches[0].clientY:evt.clientY);
+  var fx=(cx-r.left)/Math.max(1,r.width),fy=(cy-r.top)/Math.max(1,r.height);
+  var padL=56,padB=34,padT=16,padR=14,W=c.width,H=c.height;
+  var x=(fx*W-padL)/(W-padL-padR)*DOMAIN.xMax;
+  var d=(fy*H-padT)/(H-padT-padB)*DOMAIN.depthMax;
+  return {x:Math.max(0,Math.min(DOMAIN.xMax,x)),depth:Math.max(30,Math.min(3950,d))};
+}
+function paintTopo(pos){
+  var idx=Math.round(pos.x/DOMAIN.xMax*(NCOL-1));
+  for(var i=0;i<NCOL;i++){
+    var w=Math.exp(-Math.pow((i-idx)/4,2));
+    state.topo[i]=state.topo[i]*(1-w)+pos.depth*w;
+    state.topo[i]=Math.max(150,Math.min(3950,state.topo[i]));
+  }
+}
+if(els.lat){
+  state.topo=makeTopography(state.preset);
+  state.source=defaultSource(state.topo);
+  els.lat.addEventListener("input",function(){state.lat=parseFloat(els.lat.value);refresh();});
+  els.period.addEventListener("input",function(){state.periodH=parseFloat(els.period.value);refresh();});
+  els.n0.addEventListener("input",function(){state.N0=parseFloat(els.n0.value)/1000;refresh();});
+  els.ndeep.addEventListener("input",function(){state.Ndeep=parseFloat(els.ndeep.value)/1000;refresh();});
+  els.lambda.addEventListener("input",function(){state.lambdaKm=parseFloat(els.lambda.value);refresh();});
+  els.refs.addEventListener("input",function(){state.refs=parseInt(els.refs.value,10);refresh();});
+  els.topoPreset.addEventListener("change",function(){
+    state.preset=els.topoPreset.value;state.topo=makeTopography(state.preset);
+    state.source=defaultSource(state.topo);refresh();});
+  els.drawBtn.addEventListener("click",function(){setMode(state.mode==="draw"?"view":"draw");});
+  els.sourceBtn.addEventListener("click",function(){setMode(state.mode==="source"?"view":"source");});
+  els.resetBtn.addEventListener("click",function(){
+    state.lat=30;state.periodH=12.42;state.N0=8e-3;state.Ndeep=1e-3;state.lambdaKm=30;state.refs=14;
+    state.preset="ridge";state.topo=makeTopography("ridge");state.source=defaultSource(state.topo);
+    els.lat.value="30";els.period.value="12.42";els.n0.value="8";els.ndeep.value="1";
+    els.lambda.value="30";els.refs.value="14";els.topoPreset.value="ridge";setMode("view");refresh();});
+  var sea=$("seaCanvas"),painting=false;
+  function down(e){var p=canvasPos(e);
+    if(state.mode==="draw"){painting=true;paintTopo(p);refresh();}
+    else if(state.mode==="source"){state.source={x:p.x,depth:Math.min(p.depth,bottomDepth(p.x,state.topo)-40)};refresh();}}
+  function move(e){if(painting&&state.mode==="draw"){paintTopo(canvasPos(e));refresh();}}
+  function up(){painting=false;}
+  if(sea&&sea.addEventListener){
+    sea.addEventListener("pointerdown",down);sea.addEventListener("pointermove",move);
+    sea.addEventListener("pointerup",up);sea.addEventListener("pointerleave",up);
+  }
+  refresh();
+}
+window.__app={state:state,DOMAIN:DOMAIN,coriolis:coriolis,omegaFromPeriod:omegaFromPeriod,
+  buoyancyN:buoyancyN,charSlope:charSlope,charAngleDeg:charAngleDeg,
+  verticalWavenumber:verticalWavenumber,dispersionOmega:dispersionOmega,criticality:criticality,
+  makeTopography:makeTopography,bottomDepth:bottomDepth,bottomSlope:bottomSlope,
+  defaultSource:defaultSource,traceRay:traceRay,traceBeams:traceBeams,
+  focusingFactor:focusingFactor,refresh:refresh,paintTopo:paintTopo};
+})();
+</script>
+</body>
+</html>
